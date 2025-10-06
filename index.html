@@ -12,7 +12,8 @@
     #controls{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap}
     #list{margin-top:14px}
     table{width:100%;border-collapse:collapse}
-    th,td{padding:8px;border:1px solid #ddd;text-align:left}
+    th,td{padding:8px;border:1px solid #ddd;text-align:center}
+    th{background-color: #8cc2fc}
     .card{border:1px solid #ddd;padding:10px;border-radius:8px;margin:8px;display:inline-block;width:220px;vertical-align:top}
     .highlight{color:#b30000;font-weight:700}
     .btn{cursor:pointer}
@@ -42,6 +43,7 @@
           <option>Thursday</option>
           <option>Friday</option>
           <option>Saturday</option>
+          <option>Sunday</option>
         </select>
       </label>
     </div>
@@ -52,13 +54,37 @@
     <div id="controls">
       <button type="button" id="addBtn" class="btn">Add / Insert</button>
       <button type="button" id="updateBtn" class="btn">Update by Code</button>
-      <button type="button" id="deleteBtn" class="btn">Delete by Code</button>
-      <button type="button" id="filterBtn" class="btn">Filter: Friday</button>
-      <button type="button" id="sortBtn" class="btn">Sort: Toggle (Code / Time)</button>
+ 
       <button type="button" id="resetBtn" class="btn">Reset View</button>
       <label>Search:<br><input id="liveSearch" placeholder="partial: Ma matches Math"></label>
       <label>View:<br>
-        <select id="viewToggle"><option value="table">Table</option><option value="card">Card</option></select>
+        <select id="viewToggle">
+          <option value="table">Table</option>
+          <option value="card">Card</option>
+        </select>
+      </label>
+      <label>Filter:<br>
+        <select id="filterBtn">
+          <option value="" selected disabled hidden>Filter(Day)</option>
+          <option>Monday</option>
+          <option>Tuesday</option>
+          <option>Wednesday</option>
+          <option>Thursday</option>
+          <option>Friday</option>
+          <option>Saturday</option>
+          <option>Sunday</option>
+        </select>
+      </label>
+      <label>Sort:<br>
+        <select id="sortElement">
+          <option value="title">Title</option>
+          <option value="time">Time</option>
+        </select>
+        <select id="sortOrder">
+          <option value="asc">Asc</option>
+          <option value="desc">Desc</option>
+        </select>
+        <button type="button" id="sortBtn" class="btn">OK</button>
       </label>
     </div>
   </form>
@@ -81,8 +107,9 @@
   // Buttons
   const $addBtn = $('addBtn');
   const $updateBtn = $('updateBtn');
-  const $deleteBtn = $('deleteBtn');
   const $filterBtn = $('filterBtn');
+  const $sortElement = $('sortElement');
+  const $sortOrder = $('sortOrder');
   const $sortBtn = $('sortBtn');
   const $resetBtn = $('resetBtn');
 
@@ -97,20 +124,21 @@
 
   function Student(name, id){
     return {
-      name, id,
-      enrolledClasses: [],
+      name,
+      id,
       addClass(classObj){
-        const conflict = this.enrolledClasses.find(c => c.day === classObj.day && c.time === classObj.time);
+        const conflict = classes.find(c => c.day === classObj.day && c.time === classObj.time);
         if(conflict){
           console.warn('Conflict detected:', conflict);
           return { success:false, message: `Cannot add ${classObj.code} - conflicts with ${conflict.code} at ${conflict.time} on ${conflict.day}` };
         }
-        this.enrolledClasses.push(classObj);
+        classes.push(classObj);
+        console.log(`Student ${this.name} added ${classObj.code}`);
         return { success:true, message: `${classObj.code} added to ${this.name}` };
       },
       listClasses(){
-        if(this.enrolledClasses.length===0) return `${this.name} is not enrolled in any classes.`;
-        return this.enrolledClasses.map(c=>`${c.code} (${c.title}) - ${c.day} ${c.time}`).join('\n');
+        if(classes.length===0) return `${this.name} is not enrolled in any classes.`;
+        return classes.map(c=>`${c.title}`).join(', ');
       }
     };
   }
@@ -126,9 +154,8 @@
   ];
   classes.push(...seed);
   const student = Student('Juan Dela Cruz','S12345');
-  student.addClass(seed[0]);
 
-  let sortState = { mode:'code', asc:true };
+  let sortState = { mode:'Title', asc:true };
 
   // ---------- UI HELPERS ---------- //
   function renderList(records){
@@ -136,31 +163,30 @@
     if(view === 'table'){
       const rows = ['<table><thead><tr><th>Code</th><th>Title</th><th>Day</th><th>Time</th><th>Actions</th></tr></thead><tbody>'];
       for(const r of records){
-        const after6 = isAfter(r.time,'18:00');
-        const cls = after6 ? 'highlight' : '';
-        rows.push(`<tr class="${cls}"><td>${r.code}</td><td>${r.title}</td><td>${r.day}</td><td>${r.time}</td><td><button onclick="editRecord('${r.code}')">Edit</button> <button onclick="deleteByCode('${r.code}')">Delete</button></td></tr>`);
+        const weekend = isWeekend(r.day);
+        const cls = weekend ? 'highlight' : '';
+        rows.push(`<tr class="${cls}"><td>${r.code}</td><td>${r.title}</td><td>${r.day}</td><td>${r.time}</td><td><button onclick="deleteByCode('${r.code}')">Delete</button></td></tr>`);
       }
       rows.push('</tbody></table>');
       $listEl.innerHTML = rows.join('');
     } else {
       $listEl.innerHTML = records.map(r=>{
         const after6 = isAfter(r.time,'18:00');
-        return `<div class="card ${after6? 'highlight':''}"><strong>${r.code}</strong><div>${r.title}</div><div>${r.day} ${r.time}</div><div style="margin-top:8px"><button onclick="editRecord('${r.code}')">Edit</button> <button onclick="deleteByCode('${r.code}')">Delete</button></div></div>`;
+        return `<div class="card ${after6? 'highlight':''}"><strong>${r.code}</strong><div>${r.title}</div><div>${r.day} ${r.time}</div><div style="margin-top:8px"><button onclick="deleteByCode('${r.code}')">Delete</button></div></div>`;
       }).join('');
     }
-    renderSummary(records);
+    renderSummary();
   }
 
-  function renderSummary(records){
-    const total = records.length;
-    const friday = records.filter(r=>r.day==='Friday').length;
-    const after6 = records.filter(r=>isAfter(r.time,'18:00')).length;
+  function renderSummary(){
+    const total = classes.length;
+    const weekendClasses = classes.filter(c=>isWeekend(c.day)).length;
     const studentReport = student.listClasses();
-    $summaryEl.innerHTML = `<strong>Summary</strong><div>Total classes: ${total}</div><div>Friday classes: ${friday}</div><div>Classes after 6 PM: ${after6}</div><pre style="white-space:pre-wrap">Student (${student.name}) enrolled:\n${studentReport}</pre>`;
+    $summaryEl.innerHTML = `<strong>Summary</strong><div></div><pre style="white-space:pre-wrap">Weekend classes: ${weekendClasses}\nStudent (${student.name}) enrolled:\n${studentReport}</pre>`;
   }
 
   // ---------- UTILITY FUNCTIONS ---------- //
-  function isAfter(timeA, timeB){ return timeA >= timeB; }
+  function isWeekend(dayA){return dayA=='Saturday'||dayA=='Sunday'; }
   function findIndexByCode(code){ return classes.findIndex(c=>c.code.toLowerCase()===code.toLowerCase()); }
 
   // ---------- CRUD OPERATIONS ---------- //
@@ -173,7 +199,6 @@
     if(findIndexByCode(code) !== -1){ alert('Code already exists. Use Update if you meant to change.'); return; }
 
     const rec = ClassRecord(code,title,day,time);
-    classes.push(rec);
     const result = student.addClass(rec);
     if(!result.success){ console.log('Student enrollment warning:', result.message); }
     renderList(classes);
@@ -189,6 +214,7 @@
     const newDay = prompt('New day (Monday..):', classes[idx].day) || classes[idx].day;
     const newTime = prompt('New time (HH:MM):', classes[idx].time) || classes[idx].time;
     classes[idx] = ClassRecord(classes[idx].code, newTitle, newDay, newTime);
+    console.log(`Updated ${classes[idx].code}`);
     renderList(classes);
   }
 
@@ -198,9 +224,8 @@
     const idx = findIndexByCode(codeToDelete);
     if(idx===-1){ alert('Not found'); return; }
     if(!confirm(`Delete ${classes[idx].code} - ${classes[idx].title}?`)) return;
-    const removed = classes.splice(idx,1)[0];
-    const sidx = student.enrolledClasses.findIndex(c=>c.code===removed.code);
-    if(sidx!==-1) student.enrolledClasses.splice(sidx,1);
+    classes.splice(idx,1);
+    console.log("Deleted ", codeToDelete);
     renderList(classes);
   }
 
@@ -210,22 +235,32 @@
     return classes.filter(c=> (c.code + ' ' + c.title).toLowerCase().includes(k));
   }
 
-  function filterFriday(){ renderList(classes.filter(c=>c.day==='Friday')); }
-
-  function toggleSort(){
-    if(sortState.mode==='code'){
-      sortState.mode='time';
-      sortState.asc = !sortState.asc;
-      classes.sort((a,b)=> sortState.asc ? a.time.localeCompare(b.time) : b.time.localeCompare(a.time));
-    } else {
-      sortState.mode='code';
-      sortState.asc = !sortState.asc;
-      classes.sort((a,b)=> sortState.asc ? a.code.localeCompare(b.code) : b.code.localeCompare(a.code));
-    }
-    renderList(classes);
+  function filterByDay(){ 
+    renderList(classes.filter(c=>c.day===$filterBtn.value));
+    console.log(`Filtered Array By Day ${$filterBtn.value}`, classes.filter(c=>c.day===$filterBtn.value)); 
   }
 
-  function resetView(){ $liveSearchInput.value=''; $viewToggle.value='table'; renderList(classes); }
+  function toggleSort(){
+    const field = $sortElement.value;
+    const order = $sortOrder.value;
+    if(field==='title'){
+      if (order==='asc') {
+        classes.sort((a,b)=>a.title.localeCompare(b.title));
+      } else {
+        classes.sort((a,b)=>b.title.localeCompare(a.title));
+      }
+    } else if(field==='time'){
+      if (order==='asc') {
+        classes.sort((a,b)=>a.time.localeCompare(b.time));
+      } else {
+        classes.sort((a,b)=>b.time.localeCompare(a.time));
+      }
+    }
+    renderList(classes);
+    console.log("Sorted Array: \n", classes);
+  }
+
+  function resetView(){ $liveSearchInput.value=''; $viewToggle.value='table'; renderList(classes); $filterBtn.value = '';}
   window.editRecord = function(code){
     const idx = findIndexByCode(code);
     if(idx===-1) return alert('Not found');
@@ -240,8 +275,7 @@
   // ---------- EVENT LISTENERS ---------- //
   $addBtn.addEventListener('click', addRecordFromForm);
   $updateBtn.addEventListener('click', updateByCode);
-  $deleteBtn.addEventListener('click', () => deleteByCode());
-  $filterBtn.addEventListener('click', filterFriday);
+  $filterBtn.addEventListener('change', filterByDay);
   $sortBtn.addEventListener('click', toggleSort);
   $resetBtn.addEventListener('click', resetView);
   $liveSearchInput.addEventListener('input', e => renderList(searchPartial(e.target.value)));

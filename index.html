@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Lab4 - Schedule IS (Class Scheduling)</title>
+  <style>
+    body{font-family:system-ui,Segoe UI,Roboto,Arial;margin:18px}
+    header{display:flex;justify-content:space-between;align-items:center}
+    form{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:8px;align-items:end}
+    input,select,button{padding:6px;border-radius:6px;border:1px solid #ccc}
+    #controls{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap}
+    #list{margin-top:14px}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:8px;border:1px solid #ddd;text-align:left}
+    .card{border:1px solid #ddd;padding:10px;border-radius:8px;margin:8px;display:inline-block;width:220px;vertical-align:top}
+    .highlight{color:#b30000;font-weight:700}
+    .btn{cursor:pointer}
+    #summary{margin-top:12px;padding:8px;border:1px dashed #aaa;border-radius:6px}
+    .small{font-size:0.9rem;color:#444}
+  </style>
+</head>
+<body>
+  <header>
+    <h2>Schedule IS — Class Scheduling System</h2>
+    <div class="small">Student: &lt;YourName&gt; | Lab4</div>
+  </header>
+
+  <form id="classForm">
+    <div>
+      <label>Class Code<br><input id="code" required placeholder="e.g. MATH101"></label>
+    </div>
+    <div>
+      <label>Title<br><input id="title" required placeholder="e.g. Math 101"></label>
+    </div>
+    <div>
+      <label>Day<br>
+        <select id="day">
+          <option>Monday</option>
+          <option>Tuesday</option>
+          <option>Wednesday</option>
+          <option>Thursday</option>
+          <option>Friday</option>
+          <option>Saturday</option>
+        </select>
+      </label>
+    </div>
+    <div>
+      <label>Time (24h)<br><input id="time" type="time" required></label>
+    </div>
+
+    <div id="controls">
+      <button type="button" id="addBtn" class="btn">Add / Insert</button>
+      <button type="button" id="updateBtn" class="btn">Update by Code</button>
+      <button type="button" id="deleteBtn" class="btn">Delete by Code</button>
+      <button type="button" id="filterBtn" class="btn">Filter: Friday</button>
+      <button type="button" id="sortBtn" class="btn">Sort: Toggle (Code / Time)</button>
+      <button type="button" id="resetBtn" class="btn">Reset View</button>
+      <label>Search:<br><input id="liveSearch" placeholder="partial: Ma matches Math"></label>
+      <label>View:<br>
+        <select id="viewToggle"><option value="table">Table</option><option value="card">Card</option></select>
+      </label>
+    </div>
+  </form>
+
+  <div id="list"></div>
+  <div id="summary"></div>
+
+  <script>
+  // ---------- DOM REFERENCES ---------- //
+  const $ = id => document.getElementById(id);
+
+  // Inputs and form
+  const $codeInput = $('code');
+  const $titleInput = $('title');
+  const $daySelect = $('day');
+  const $timeInput = $('time');
+  const $liveSearchInput = $('liveSearch');
+  const $viewToggle = $('viewToggle');
+
+  // Buttons
+  const $addBtn = $('addBtn');
+  const $updateBtn = $('updateBtn');
+  const $deleteBtn = $('deleteBtn');
+  const $filterBtn = $('filterBtn');
+  const $sortBtn = $('sortBtn');
+  const $resetBtn = $('resetBtn');
+
+  // Display areas
+  const $listEl = $('list');
+  const $summaryEl = $('summary');
+
+  // ---------- DOMAIN MODEL ---------- //
+  function ClassRecord(code, title, day, time){
+    return { code, title, day, time };
+  }
+
+  function Student(name, id){
+    return {
+      name, id,
+      enrolledClasses: [],
+      addClass(classObj){
+        const conflict = this.enrolledClasses.find(c => c.day === classObj.day && c.time === classObj.time);
+        if(conflict){
+          console.warn('Conflict detected:', conflict);
+          return { success:false, message: `Cannot add ${classObj.code} - conflicts with ${conflict.code} at ${conflict.time} on ${conflict.day}` };
+        }
+        this.enrolledClasses.push(classObj);
+        return { success:true, message: `${classObj.code} added to ${this.name}` };
+      },
+      listClasses(){
+        if(this.enrolledClasses.length===0) return `${this.name} is not enrolled in any classes.`;
+        return this.enrolledClasses.map(c=>`${c.code} (${c.title}) - ${c.day} ${c.time}`).join('\n');
+      }
+    };
+  }
+
+  // ---------- DATA INITIALIZATION ---------- //
+  let classes = [];
+  const seed = [
+    ClassRecord('MATH101','Calculus I','Monday','08:00'),
+    ClassRecord('ENG201','English Lit','Friday','13:30'),
+    ClassRecord('CS105','Intro to Programming','Wednesday','18:30'),
+    ClassRecord('HIST11','World History','Friday','10:00'),
+    ClassRecord('BIO10','Biology','Tuesday','15:00')
+  ];
+  classes.push(...seed);
+  const student = Student('Juan Dela Cruz','S12345');
+  student.addClass(seed[0]);
+
+  let sortState = { mode:'code', asc:true };
+
+  // ---------- UI HELPERS ---------- //
+  function renderList(records){
+    const view = $viewToggle.value;
+    if(view === 'table'){
+      const rows = ['<table><thead><tr><th>Code</th><th>Title</th><th>Day</th><th>Time</th><th>Actions</th></tr></thead><tbody>'];
+      for(const r of records){
+        const after6 = isAfter(r.time,'18:00');
+        const cls = after6 ? 'highlight' : '';
+        rows.push(`<tr class="${cls}"><td>${r.code}</td><td>${r.title}</td><td>${r.day}</td><td>${r.time}</td><td><button onclick="editRecord('${r.code}')">Edit</button> <button onclick="deleteByCode('${r.code}')">Delete</button></td></tr>`);
+      }
+      rows.push('</tbody></table>');
+      $listEl.innerHTML = rows.join('');
+    } else {
+      $listEl.innerHTML = records.map(r=>{
+        const after6 = isAfter(r.time,'18:00');
+        return `<div class="card ${after6? 'highlight':''}"><strong>${r.code}</strong><div>${r.title}</div><div>${r.day} ${r.time}</div><div style="margin-top:8px"><button onclick="editRecord('${r.code}')">Edit</button> <button onclick="deleteByCode('${r.code}')">Delete</button></div></div>`;
+      }).join('');
+    }
+    renderSummary(records);
+  }
+
+  function renderSummary(records){
+    const total = records.length;
+    const friday = records.filter(r=>r.day==='Friday').length;
+    const after6 = records.filter(r=>isAfter(r.time,'18:00')).length;
+    const studentReport = student.listClasses();
+    $summaryEl.innerHTML = `<strong>Summary</strong><div>Total classes: ${total}</div><div>Friday classes: ${friday}</div><div>Classes after 6 PM: ${after6}</div><pre style="white-space:pre-wrap">Student (${student.name}) enrolled:\n${studentReport}</pre>`;
+  }
+
+  // ---------- UTILITY FUNCTIONS ---------- //
+  function isAfter(timeA, timeB){ return timeA >= timeB; }
+  function findIndexByCode(code){ return classes.findIndex(c=>c.code.toLowerCase()===code.toLowerCase()); }
+
+  // ---------- CRUD OPERATIONS ---------- //
+  function addRecordFromForm(){
+    const code = $codeInput.value.trim();
+    const title = $titleInput.value.trim();
+    const day = $daySelect.value;
+    const time = $timeInput.value;
+    if(!code || !title || !time){ alert('Please fill code, title and time'); return; }
+    if(findIndexByCode(code) !== -1){ alert('Code already exists. Use Update if you meant to change.'); return; }
+
+    const rec = ClassRecord(code,title,day,time);
+    classes.push(rec);
+    const result = student.addClass(rec);
+    if(!result.success){ console.log('Student enrollment warning:', result.message); }
+    renderList(classes);
+    clearForm();
+  }
+
+  function updateByCode(){
+    const code = prompt('Enter class code to update (unique):');
+    if(!code) return;
+    const idx = findIndexByCode(code);
+    if(idx===-1){ alert('Not found'); return; }
+    const newTitle = prompt('New title:', classes[idx].title) || classes[idx].title;
+    const newDay = prompt('New day (Monday..):', classes[idx].day) || classes[idx].day;
+    const newTime = prompt('New time (HH:MM):', classes[idx].time) || classes[idx].time;
+    classes[idx] = ClassRecord(classes[idx].code, newTitle, newDay, newTime);
+    renderList(classes);
+  }
+
+  function deleteByCode(code){
+    const codeToDelete = code || prompt('Enter code to delete:');
+    if(!codeToDelete) return;
+    const idx = findIndexByCode(codeToDelete);
+    if(idx===-1){ alert('Not found'); return; }
+    if(!confirm(`Delete ${classes[idx].code} - ${classes[idx].title}?`)) return;
+    const removed = classes.splice(idx,1)[0];
+    const sidx = student.enrolledClasses.findIndex(c=>c.code===removed.code);
+    if(sidx!==-1) student.enrolledClasses.splice(sidx,1);
+    renderList(classes);
+  }
+
+  function searchPartial(keyword){
+    const k = keyword.trim().toLowerCase();
+    if(!k) return classes.slice();
+    return classes.filter(c=> (c.code + ' ' + c.title).toLowerCase().includes(k));
+  }
+
+  function filterFriday(){ renderList(classes.filter(c=>c.day==='Friday')); }
+
+  function toggleSort(){
+    if(sortState.mode==='code'){
+      sortState.mode='time';
+      sortState.asc = !sortState.asc;
+      classes.sort((a,b)=> sortState.asc ? a.time.localeCompare(b.time) : b.time.localeCompare(a.time));
+    } else {
+      sortState.mode='code';
+      sortState.asc = !sortState.asc;
+      classes.sort((a,b)=> sortState.asc ? a.code.localeCompare(b.code) : b.code.localeCompare(a.code));
+    }
+    renderList(classes);
+  }
+
+  function resetView(){ $liveSearchInput.value=''; $viewToggle.value='table'; renderList(classes); }
+  window.editRecord = function(code){
+    const idx = findIndexByCode(code);
+    if(idx===-1) return alert('Not found');
+    $codeInput.value = classes[idx].code;
+    $titleInput.value = classes[idx].title;
+    $daySelect.value = classes[idx].day;
+    $timeInput.value = classes[idx].time;
+  };
+
+  function clearForm(){ $codeInput.value=''; $titleInput.value=''; $timeInput.value=''; }
+
+  // ---------- EVENT LISTENERS ---------- //
+  $addBtn.addEventListener('click', addRecordFromForm);
+  $updateBtn.addEventListener('click', updateByCode);
+  $deleteBtn.addEventListener('click', () => deleteByCode());
+  $filterBtn.addEventListener('click', filterFriday);
+  $sortBtn.addEventListener('click', toggleSort);
+  $resetBtn.addEventListener('click', resetView);
+  $liveSearchInput.addEventListener('input', e => renderList(searchPartial(e.target.value)));
+  $viewToggle.addEventListener('change', ()=>renderList(classes));
+
+  // ---------- INITIAL RENDER ---------- //
+  renderList(classes);
+  console.log('Initial classes array:', classes);
+  console.log('Student object:', student);
+
+  </script>
+</body>
+</html>

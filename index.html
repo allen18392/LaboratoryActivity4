@@ -121,24 +121,24 @@
   function ClassRecord(code, title, day, time){
     return { code, title, day, time };
   }
-
+//returns a student object with methods to add classes and display enrolled classes
   function Student(name, id){
     return {
       name,
       id,
       addClass(classObj){
-        const conflict = classes.find(c => c.day === classObj.day && c.time === classObj.time);
+        const conflict = classes.find(c => c.day === classObj.day && c.time === classObj.time); // check for time conflict
         if(conflict){
           console.warn('Conflict detected:', conflict);
           return { success:false, message: `Cannot add ${classObj.code} - conflicts with ${conflict.code} at ${conflict.time} on ${conflict.day}` };
-        }
+        } //return if failure with error message
         classes.push(classObj);
         console.log(`Student ${this.name} added ${classObj.code}`);
-        return { success:true, message: `${classObj.code} added to ${this.name}` };
+        return { success:true, message: `${classObj.code} added to ${this.name}` }; //return if success with message
       },
       listClasses(){
-        if(classes.length===0) return `${this.name} is not enrolled in any classes.`;
-        return classes.map(c=>`${c.title}`).join(', ');
+        if(classes.length===0) return `${this.name} is not enrolled in any classes.`;//if there is no classes added
+        return classes.map(c=>`${c.title}`).join(', ');//return titles of classes joined by commas
       }
     };
   }
@@ -159,29 +159,29 @@
 
   // ---------- UI HELPERS ---------- //
   function renderList(records){
-    const view = $viewToggle.value;
+    const view = $viewToggle.value;//either 'table' or 'card'
     if(view === 'table'){
-      const rows = ['<table><thead><tr><th>Code</th><th>Title</th><th>Day</th><th>Time</th><th>Actions</th></tr></thead><tbody>'];
+      const rows = ['<table><thead><tr><th>Code</th><th>Title</th><th>Day</th><th>Time</th><th>Actions</th></tr></thead><tbody>']; //header row
       for(const r of records){
-        const weekend = isWeekend(r.day);
-        const cls = weekend ? 'highlight' : '';
-        rows.push(`<tr class="${cls}"><td>${r.code}</td><td>${r.title}</td><td>${r.day}</td><td>${r.time}</td><td><button onclick="deleteByCode('${r.code}')">Delete</button></td></tr>`);
+        const weekend = isWeekend(r.day);//check if the class is on the weekend, returns true if so
+        const cls = weekend ? 'highlight' : '';//apply highlight class if weekend
+        rows.push(`<tr class="${cls}"><td>${r.code}</td><td>${r.title}</td><td>${r.day}</td><td>${r.time}</td><td><button onclick="deleteByCode('${r.code}')" style="background-color: red; color: white;" >Delete</button></td></tr>`);         //add a row for each record with a delete button
       }
-      rows.push('</tbody></table>');
-      $listEl.innerHTML = rows.join('');
+      rows.push('</tbody></table>');//closing tags
+      $listEl.innerHTML = rows.join('');//join all rows into a single string and set as innerHTML
     } else {
       $listEl.innerHTML = records.map(r=>{
-        const after6 = isAfter(r.time,'18:00');
-        return `<div class="card ${after6? 'highlight':''}"><strong>${r.code}</strong><div>${r.title}</div><div>${r.day} ${r.time}</div><div style="margin-top:8px"><button onclick="deleteByCode('${r.code}')">Delete</button></div></div>`;
+        const weekend = isWeekend(r.day);//check if the class is on the weekend, r
+        return `<div class="card ${weekend? 'highlight':''}"><strong>${r.code}</strong><div>${r.title}</div><div>${r.day} ${r.time}</div><div style="margin-top:8px"><button onclick="deleteByCode('${r. code}')" style="background-color: red; color: white;">Delete</button></div></div>`;
       }).join('');
     }
     renderSummary();
   }
 
   function renderSummary(){
-    const total = classes.length;
-    const weekendClasses = classes.filter(c=>isWeekend(c.day)).length;
-    const studentReport = student.listClasses();
+    const total = classes.length;//count total classes
+    const weekendClasses = classes.filter(c=>isWeekend(c.day)).length;//count weekend classe
+    const studentReport = student.listClasses();//list all class titles
     $summaryEl.innerHTML = `<strong>Summary</strong><div></div><pre style="white-space:pre-wrap">Weekend classes: ${weekendClasses}\nStudent (${student.name}) enrolled:\n${studentReport}</pre>`;
   }
 
@@ -195,82 +195,75 @@
     const title = $titleInput.value.trim();
     const day = $daySelect.value;
     const time = $timeInput.value;
-    if(!code || !title || !time){ alert('Please fill code, title and time'); return; }
-    if(findIndexByCode(code) !== -1){ alert('Code already exists. Use Update if you meant to change.'); return; }
+    if(!code || !title || !time){ alert('Please fill code, title and time'); return; }//check for missing fiels
+    if(findIndexByCode(code) !== -1){ alert('Code already exists. Use Update if you meant to change.'); return; }//check duplicate class code
 
-    const rec = ClassRecord(code,title,day,time);
-    const result = student.addClass(rec);
+    const rec = ClassRecord(code,title,day,time);//create new class record
+    const result = student.addClass(rec);//try to add class
     if(!result.success){ console.log('Student enrollment warning:', result.message); }
-    renderList(classes);
-    clearForm();
+    renderList(classes);//rerender list
+    clearForm();//clear inputs
   }
 
   function updateByCode(){
     const code = prompt('Enter class code to update (unique):');
     if(!code) return;
-    const idx = findIndexByCode(code);
+    const idx = findIndexByCode(code);//find index of class by code
     if(idx===-1){ alert('Not found'); return; }
-    const newTitle = prompt('New title:', classes[idx].title) || classes[idx].title;
-    const newDay = prompt('New day (Monday..):', classes[idx].day) || classes[idx].day;
-    const newTime = prompt('New time (HH:MM):', classes[idx].time) || classes[idx].time;
-    classes[idx] = ClassRecord(classes[idx].code, newTitle, newDay, newTime);
-    console.log(`Updated ${classes[idx].code}`);
-    renderList(classes);
+    const newTitle = prompt('New title:', classes[idx].title) || classes[idx].title;//prompt for new title, default to current if empty
+    const newDay = prompt('New day (Monday..):', classes[idx].day) || classes[idx].day;//prompt for new day, default to current if empty
+    const newTime = prompt('New time (HH:MM):', classes[idx].time) || classes[idx].time;//prompt for new time, default to current if empty
+    classes[idx] = ClassRecord(classes[idx].code, newTitle, newDay, newTime);//update the class record
+    console.log(`Updated ${classes[idx].code}`);//console log update
+    renderList(classes);//rerender list
   }
 
   function deleteByCode(code){
     const codeToDelete = code || prompt('Enter code to delete:');
     if(!codeToDelete) return;
-    const idx = findIndexByCode(codeToDelete);
+    const idx = findIndexByCode(codeToDelete);//get index of class by code
     if(idx===-1){ alert('Not found'); return; }
-    if(!confirm(`Delete ${classes[idx].code} - ${classes[idx].title}?`)) return;
-    classes.splice(idx,1);
+    if(!confirm(`Delete ${classes[idx].code} - ${classes[idx].title}?`)) return;//prompt for confirmation
+    classes.splice(idx,1);//delete the class at the found index
     console.log("Deleted ", codeToDelete);
     renderList(classes);
   }
 
   function searchPartial(keyword){
     const k = keyword.trim().toLowerCase();
-    if(!k) return classes.slice();
-    return classes.filter(c=> (c.code + ' ' + c.title).toLowerCase().includes(k));
+    if(!k) return classes.slice();//return nothing if no mathc
+    return classes.filter(c=> (c.code + ' ' + c.title).toLowerCase().includes(k));//search in code and title for match
   }
 
   function filterByDay(){ 
-    renderList(classes.filter(c=>c.day===$filterBtn.value));
-    console.log(`Filtered Array By Day ${$filterBtn.value}`, classes.filter(c=>c.day===$filterBtn.value)); 
+    renderList(classes.filter(c=>c.day===$filterBtn.value));//filter classes by selected day
+    console.log(`Filtered Array By Day ${$filterBtn.value}`, classes.filter(c=>c.day===$filterBtn.value)); //console log filtered array
   }
 
   function toggleSort(){
-    const field = $sortElement.value;
-    const order = $sortOrder.value;
+    const field = $sortElement.value;//'title' or 'time'
+    const order = $sortOrder.value;//'asc' or 'desc'
     if(field==='title'){
       if (order==='asc') {
-        classes.sort((a,b)=>a.title.localeCompare(b.title));
+        classes.sort((a,b)=>a.title.localeCompare(b.title));//sort title by asc
       } else {
-        classes.sort((a,b)=>b.title.localeCompare(a.title));
+        classes.sort((a,b)=>b.title.localeCompare(a.title));//sort title by desc
       }
     } else if(field==='time'){
       if (order==='asc') {
-        classes.sort((a,b)=>a.time.localeCompare(b.time));
+        classes.sort((a,b)=>a.time.localeCompare(b.time));//sort time by asc
       } else {
-        classes.sort((a,b)=>b.time.localeCompare(a.time));
+        classes.sort((a,b)=>b.time.localeCompare(a.time));//sort time by desc
       }
     }
-    renderList(classes);
+    renderList(classes);//rerender list
     console.log("Sorted Array: \n", classes);
   }
 
-  function resetView(){ $liveSearchInput.value=''; $viewToggle.value='table'; renderList(classes); $filterBtn.value = '';}
-  window.editRecord = function(code){
-    const idx = findIndexByCode(code);
-    if(idx===-1) return alert('Not found');
-    $codeInput.value = classes[idx].code;
-    $titleInput.value = classes[idx].title;
-    $daySelect.value = classes[idx].day;
-    $timeInput.value = classes[idx].time;
-  };
+  function resetView(){ $liveSearchInput.value=''; $viewToggle.value='table'; renderList(classes); $filterBtn.value = '';}//reset all filters and views
+ 
 
-  function clearForm(){ $codeInput.value=''; $titleInput.value=''; $timeInput.value=''; }
+  function clearForm(){ $codeInput.value=''; $titleInput.value=''; $timeInput.value=''; }//clear input fields
 
   // ---------- EVENT LISTENERS ---------- //
   $addBtn.addEventListener('click', addRecordFromForm);
